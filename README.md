@@ -71,7 +71,7 @@ npm install
 cp .env.example .env.local        # then fill it in
 ```
 
-1. In the Supabase SQL editor, run [`supabase/schema.sql`](supabase/schema.sql).
+1. In the Supabase SQL editor, run [`supabase/schema.sql`](supabase/schema.sql). Upgrading an existing project? Run only the `v3` block at the end.
 2. In Supabase **Auth**, enable email sign-in and add `http://localhost:3000` (and your deployed URL) to the redirect URLs.
 3. Start it:
    ```bash
@@ -147,7 +147,7 @@ docs/                    logo and README images
 | Command | What it checks |
 |---|---|
 | `npx tsc --noEmit` | Types. |
-| `node tests/wire.test.cjs` | 17 UI read and write paths in headless Chromium against a fake database. Needs `npm i -D playwright && npx playwright install chromium`. |
+| `npm test` | 18 UI checks (read and write paths, plus HTML escaping of place names) in headless Chromium against a fake database. Run `npx playwright install chromium` once first. |
 | `ANTHROPIC_API_KEY=... npm run eval` | Extraction accuracy: precision, recall, F1, false positives on no-place captions, and results by caption type. |
 
 The 30 captions in `eval/captions.json` are **invented** (English, Chinese, Hinglish, hashtags, negation, ads, a prompt-injection attempt). Replace them with real captions from reels you saved before trusting any score. Aim for F1 of 0.85 or better.

@@ -5,10 +5,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "eval": "npx tsx eval/run.ts"
+    "eval": "tsx eval/run.ts",
+    "test": "node tests/wire.test.cjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "latest",
+    "@anthropic-ai/sdk": "^1.14.0",
     "@supabase/supabase-js": "^2",
     "next": "^15",
     "react": "^19",
@@ -17,9 +18,10 @@
   "devDependencies": {
     "@types/node": "^22",
     "@types/react": "^19",
-    "typescript": "^5"
+    "typescript": "^5",
+    "playwright": "^1",
+    "tsx": "^4"
   },
-  "type": null,
   "license": "MIT",
   "description": "Kokoiko: send a reel, get a plan. Taiwan semester planner (Next.js + Supabase)."
 }

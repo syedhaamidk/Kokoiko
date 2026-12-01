@@ -18,10 +18,29 @@ export async function getCaption(url: string): Promise<string | null> {
     const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; KokoikoBot/0.1)' } })
     if (!r.ok) return null
     const html = await r.text()
-    const og = html.match(/property="og:(?:description|title)" content="([^"]+)"/i)
-    return og ? og[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : null
+    // Read og:description (fallback og:title) whatever the attribute order or quote style.
+    const meta: Record<string, string> = {}
+    for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+      const attr = (n: string) => tag.match(new RegExp(`\\b${n}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'))
+      const key = attr('property') ?? attr('name'), val = attr('content')
+      if (key && val) meta[(key[1] ?? key[2]).toLowerCase()] ??= val[1] ?? val[2]
+    }
+    const og = meta['og:description'] ?? meta['og:title']
+    return og ? decodeEntities(og) : null
   } catch { return null }
 }
+
+/** Instagram encodes CJK text and emoji in meta tags as numeric entities (&#x9f0e;), so decode those too. */
+export function decodeEntities(s: string): string {
+  const named: Record<string, string> = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&' }
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] !== '#') return named[e.toLowerCase()] ?? m
+    const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+    return Number.isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : m
+  })
+}
+
+const CATEGORIES = ['Food', 'Cafes', 'Hikes', 'Markets', 'Sights', 'Stay']
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
@@ -61,7 +80,15 @@ export async function findPlaces(caption: string, region = 'Taiwan'): Promise<Fo
   const m = text.match(/\[[\s\S]*\]/)                      // tolerate chatty models: take the first JSON array
   try {
     const arr = m ? JSON.parse(m[0]) : []
-    return Array.isArray(arr) ? arr.filter(x => x?.name_en && x.confidence >= 0.4).slice(0, 5) : []
+    if (!Array.isArray(arr)) return []
+    return arr.filter(x => x && typeof x.name_en === 'string' && x.name_en.trim() && Number(x.confidence) >= 0.4).slice(0, 5)
+      .map((x): Found => ({
+        name_en: x.name_en.trim().slice(0, 120),
+        name_zh: typeof x.name_zh === 'string' && x.name_zh.trim() ? x.name_zh.trim().slice(0, 120) : undefined,
+        city: typeof x.city === 'string' ? x.city.trim().slice(0, 60) : '',
+        category: CATEGORIES.includes(x.category) ? x.category : 'Sights',
+        confidence: Number(x.confidence),
+      }))
   } catch { return [] }
 }
 
@@ -71,8 +98,9 @@ export async function geocode(f: Found) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY!,
       'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location' },
-    body: JSON.stringify({ textQuery: `${f.name_zh || f.name_en} ${f.city}`, languageCode: 'zh-TW', maxResultCount: 1 }),
+    body: JSON.stringify({ textQuery: [f.name_zh || f.name_en, f.city].filter(Boolean).join(' '), languageCode: 'zh-TW', maxResultCount: 1 }),
   })
+  if (!r.ok) throw new Error(`Places search failed: ${r.status}`)
   const p = (await r.json()).places?.[0]
   return p ? { google_place_id: p.id as string, name_zh: p.displayName?.text as string, address: p.formattedAddress as string,
     lat: p.location?.latitude as number, lng: p.location?.longitude as number } : null

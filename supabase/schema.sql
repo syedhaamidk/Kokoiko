@@ -52,3 +52,13 @@ create policy "own plan" on plan_items for all to authenticated using (user_id =
 create policy "own expenses" on expenses for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own profile" on profiles for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 alter publication supabase_realtime add table inbox_items;   -- live inbox updates
+
+-- ===== v3: daily-limit log and safer reel processing =====
+-- Run this block once on an existing project (it is also part of a fresh install).
+create table ingest_requests (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade,
+  url text not null, created_at timestamptz default now());
+create index on ingest_requests (user_id, created_at desc);
+alter table ingest_requests enable row level security;   -- no policies: only the server reads and writes it
+alter table sources add column started_at timestamptz default now();   -- lets a stuck "processing" reel be retried
+create index on inbox_items (source_id, status);
+create index on api_tokens (user_id, created_at);
